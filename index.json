@@ -25,11 +25,11 @@
         {
           "id": "bluetooth_audio",
           "name": "NoirMusic",
-          "version": 92,
-          "version_name": "0.4.60",
+          "version": 97,
+          "version_name": "0.4.65",
           "path": "xiaomi-band-9/3.1.35/NoirMusic/NoirMusic-Band9-3.1.35.chem",
-          "size": 321956,
-          "sha256": "aef15defd333a49e7c7a4efe8b2c2d52787f0cb8937a2dbadb69a502e2eabe86"
+          "size": 332184,
+          "sha256": "20def4f83617bf333fdb5b2c6821892e5955d6fe54ee0fdea6cbd1414e3197d0"
         },
         {
           "id": "com.chem.magic",
