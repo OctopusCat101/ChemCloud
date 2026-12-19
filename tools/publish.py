@@ -64,8 +64,16 @@ def publish(repository, music, magic=None, selected=('chem', 'music', 'magic'), 
     old_target = next((t for t in previous['targets'] if t['target'] == config['target']), None)
     if 'chem' in selected:
         face = build_output(ROOT, config['target'], '.face')
-        version = re.search(r'#define CHEM_BAND9_MANAGER_BUILD_ID\s+UINT32_C\((0x[0-9a-fA-F]+)\)',
-                            (ROOT / 'manager/target/lvgl_v8/chem_manager_target_lvgl_v8.c').read_text(encoding='utf-8'))
+        # The backend contains mutually exclusive 3.1.33 and production
+        # build IDs. Cloud publication must use the production branch for
+        # the exact target being published, not the first textual match.
+        source_text = (ROOT / 'manager/target/lvgl_v8/chem_manager_target_lvgl_v8.c').read_text(encoding='utf-8')
+        version = re.search(
+            r'#else\s+#define CHEM_BAND9_MANAGER_BUILD_ID\s+UINT32_C\((0x[0-9a-fA-F]+)\)',
+            source_text)
+        if version is None:
+            # Minimal test fixtures may contain only one definition.
+            version = re.search(r'#define CHEM_BAND9_MANAGER_BUILD_ID\s+UINT32_C\((0x[0-9a-fA-F]+)\)', source_text)
         if not version:
             raise ValueError('Missing framework release revision')
     spec = importlib.util.spec_from_file_location('chem_native_package', ROOT / 'scripts/package-module.py')

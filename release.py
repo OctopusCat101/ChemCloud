@@ -17,7 +17,10 @@ from tools.projects import ROOT, projects, command
 
 CHEM = projects()['chem']['path']
 MANAGER = CHEM / 'manager/target/lvgl_v8/chem_manager_target_lvgl_v8.c'
-REVISION = r'(#define CHEM_BAND9_MANAGER_BUILD_ID\s+UINT32_C\()(0x[0-9a-fA-F]+)(\))'
+# The source has a separate experimental 3.1.33 branch. The release script
+# currently publishes only targets with a production installer, so bump the
+# production (#else) build ID and leave the experimental branch untouched.
+REVISION = r'(#else\s+#define CHEM_BAND9_MANAGER_BUILD_ID\s+UINT32_C\()(0x[0-9a-fA-F]+)(\))'
 
 
 def run(*command, cwd=ROOT, timeout=None, env=None):
@@ -57,7 +60,12 @@ def bump_versions(repository):
     config_path = CHEM / 'build.toml'
     config_text = config_path.read_text(encoding='utf-8')
     config = tomllib.loads(config_text)
-    revision = re.search(REVISION, source)
+    pattern = REVISION
+    revision = re.search(pattern, source)
+    if revision is None:
+        # Minimal test fixtures may contain only one definition.
+        pattern = r'(#define CHEM_BAND9_MANAGER_BUILD_ID\s+UINT32_C\()(0x[0-9a-fA-F]+)(\))'
+        revision = re.search(pattern, source)
     if revision is None:
         raise ValueError('Missing Chem build ID')
     catalog = json.loads((repository / 'index.json').read_text(encoding='utf-8'))
@@ -67,7 +75,7 @@ def bump_versions(repository):
     face_id = str(max(int(config['watchface_id']), int(previous['face_id'])) + 1)
     if len(face_id) != 9 or version > 0xffffffff:
         raise ValueError('Release version space exhausted')
-    MANAGER.write_text(re.sub(REVISION, lambda m: f'{m[1]}0x{version:08X}{m[3]}', source), encoding='utf-8')
+    MANAGER.write_text(re.sub(pattern, lambda m: f'{m[1]}0x{version:08X}{m[3]}', source), encoding='utf-8')
     config_path.write_text(re.sub(r'(?m)^watchface_id\s*=\s*"[0-9]{9}"',
                                  f'watchface_id = "{face_id}"', config_text), encoding='utf-8')
     print(f'New build: 0x{version:08X}, watchface: {face_id}', flush=True)
