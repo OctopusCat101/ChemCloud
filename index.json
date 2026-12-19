@@ -34,12 +34,12 @@
         {
           "id": "com.chem.magic",
           "name": "Magic",
-          "version": 46,
-          "version_name": "0.2.38",
+          "version": 50,
+          "version_name": "0.2.42",
           "description": "原生资源包管理：图标、字体、日历与背景，支持蓝牙导入、离线切换和删除。",
           "path": "xiaomi-band-9/3.1.35/Magic/Magic-Band9-3.1.35.chem",
-          "size": 191957,
-          "sha256": "222efc3c76dda79b325286ff27d4506f4c5c56bfb4b34ed0857a60c100c70567"
+          "size": 192253,
+          "sha256": "3d539f34a6ba8f05485a46828ac78e564980ce51bfd3cbb08461753c28f0c4d6"
         }
       ]
     },
