@@ -75,6 +75,39 @@
           "sha256": "0830e7fdc401c6e5bdccd32c77f3d5ab843f711f2533626104f1959e697d45c9"
         }
       ]
+    },
+    {
+      "model": "xiaomi-band-10-nfc",
+      "firmware": "3.1.33",
+      "target": "xiaomi-band-10-nfc-3.1.33",
+      "firmware_sha256": "f8d5e314c6297e43d24078c5dc1f3b7205612d9a49f8d29d2ec45a2f959b9df7",
+      "device_ids": [
+        "o66nfc",
+        "miwear.watch.o66nfc"
+      ],
+      "loader": {
+        "version": 638661377,
+        "face_id": "913210261",
+        "path": "xiaomi-band-10-nfc/3.1.33/chem-loader/Chem-Band10NFC-3.1.33-Experimental.face",
+        "size": 303496,
+        "sha256": "e5df0f64e6df58cf62ee5c1e066c39e852144a23ea48d4cd3fd5016ef4027b3e"
+      },
+      "modules": [
+        {
+          "id": "com.chem.magic",
+          "name": "Magic",
+          "version": 63,
+          "version_name": "0.2.55",
+          "description": "原生资源包管理：图标、字体、日历与背景，支持蓝牙导入、离线切换和删除。",
+          "path": "xiaomi-band-10-nfc/3.1.33/Magic/Magic-Band10NFC-3.1.33-Experimental.chem",
+          "size": 208670,
+          "sha256": "ab93d117d57058ef86adde94feb733d5c3289f27051d3af39dd62abedb69fe76"
+        }
+      ],
+      "validation": {
+        "status": "maintainer-device-tested",
+        "record": "releases/xiaomi-band-10-nfc-3.1.33.json"
+      }
     }
   ]
 }
