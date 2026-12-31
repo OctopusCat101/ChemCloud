@@ -13,22 +13,56 @@ from tools.projects import projects
 
 ROOT = projects()['chem']['path']
 
+NFC_3133 = 'xiaomi-band-10-nfc-3.1.33'
 TARGETS = {
     'xiaomi-band-9-3.1.35': ('xiaomi-band-9', [
         'M2346B1', 'miwear.watch.n66tc', 'n66tc', 'N66TC', 'xiaomi.watch.n66', 'M2345B1']),
     'xiaomi-band-10-nfc-3.1.28': ('xiaomi-band-10-nfc', [
         'o66nfc', 'O66NFC', 'miwear.watch.o66nfc', 'xiaomi.watch.o66nfc', 'M2456B1', 'M2457B1']),
+    NFC_3133: ('xiaomi-band-10-nfc', ['o66nfc', 'miwear.watch.o66nfc']),
 }
 
 
-def build_output(project, target, suffix):
+def verified_output(project, target, suffix):
     report = json.loads((project / 'out' / target / 'build-manifest.json').read_text(encoding='utf-8'))
+    if not isinstance(report, dict) or not isinstance(report.get('output'), str):
+        raise ValueError('Invalid build manifest')
+    if report.get('experimental', target == NFC_3133) is not False:
+        raise ValueError(f'Build is experimental or lacks a production classification: {target}')
     source = Path(report['output']).resolve()
     if report.get('target') != target or source.parent != (project / 'dist').resolve() or source.suffix != suffix:
         raise ValueError('Build output does not match project and target')
     if hashlib.sha256(source.read_bytes()).hexdigest() != report.get('output_sha256', report.get('sha256')):
         raise ValueError('Artifact does not match its successful build manifest')
-    return source
+    return source, report
+
+
+def build_output(project, target, suffix):
+    return verified_output(project, target, suffix)[0]
+
+
+def target_profile(target_id):
+    pack = ROOT / 'targets' / target_id
+    profile = tomllib.loads((pack / 'target.toml').read_text(encoding='utf-8'))
+    if profile.get('target_id') != target_id:
+        raise ValueError(f'Target pack identity mismatch: {target_id}')
+    if target_id == NFC_3133:
+        config = (pack / 'generated/chem_target_config.h').read_text(encoding='utf-8')
+        if (profile.get('loader', 'unproven-blocked') == 'unproven-blocked' or
+                not re.search(r'^#define CHEM_SUP_PLATFORM_COMPLETE 1$', config, re.M)):
+            raise ValueError(f'{target_id}: no production-approved Chem installer target; catalog unchanged')
+    return profile
+
+
+def release_face(target_id, profile):
+    face, report = verified_output(ROOT, target_id, '.face')
+    version, face_id = report.get('build_id'), report.get('watchface_id')
+    if (report.get('product') != 'chem' or report.get('experimental') is not False or
+            report.get('firmware_sha256') != profile['firmware_sha256'] or
+            type(version) is not int or not 0 < version <= 0xffffffff or
+            not isinstance(face_id, str) or not re.fullmatch(r'[0-9]{9}', face_id)):
+        raise ValueError(f'{target_id}: the production FACE manifest does not match the target')
+    return face, version, face_id
 
 def merge_target(catalog, target):
     if catalog.get('schema') != 1:
@@ -58,11 +92,17 @@ def publish(repository, music, magic=None, selected=('chem', 'music', 'magic'), 
     if config['target'] not in TARGETS:
         raise ValueError('Unsupported publication target: ' + config['target'])
     model, device_ids = TARGETS[config['target']]
-    profile = tomllib.loads((ROOT / 'targets' / config['target'] / 'target.toml').read_text(encoding='utf-8'))
+    profile = target_profile(config['target'])
     previous_path = repository / 'index.json'
     previous = json.loads(previous_path.read_text(encoding='utf-8')) if previous_path.exists() else {'schema': 1, 'targets': []}
     old_target = next((t for t in previous['targets'] if t['target'] == config['target']), None)
-    if 'chem' in selected:
+    if old_target is not None and old_target['firmware_sha256'] != profile['firmware_sha256']:
+        raise ValueError(f'Firmware digest changed for {config["target"]}; use a different exact target')
+    if old_target is None and 'chem' not in selected:
+        raise ValueError('Publish Chem before publishing modules for a new target')
+    if 'chem' in selected and config['target'] == NFC_3133:
+        face, build_id, face_id = release_face(config['target'], profile)
+    elif 'chem' in selected:
         face = build_output(ROOT, config['target'], '.face')
         # The backend contains mutually exclusive 3.1.33 and production
         # build IDs. Cloud publication must use the production branch for
@@ -76,6 +116,7 @@ def publish(repository, music, magic=None, selected=('chem', 'music', 'magic'), 
             version = re.search(r'#define CHEM_BAND9_MANAGER_BUILD_ID\s+UINT32_C\((0x[0-9a-fA-F]+)\)', source_text)
         if not version:
             raise ValueError('Missing framework release revision')
+        build_id, face_id = int(version[1], 16), config['watchface_id']
     spec = importlib.util.spec_from_file_location('chem_native_package', ROOT / 'scripts/package-module.py')
     packer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(packer)
@@ -142,11 +183,9 @@ def publish(repository, music, magic=None, selected=('chem', 'music', 'magic'), 
             copies.append((source, base / 'Magic' / filename))
 
     if 'chem' in selected:
-        loader = {'version': int(version[1], 16), 'face_id': config['watchface_id'], **artifact(face, 'chem-loader')}
-    elif old_target:
-        loader = old_target['loader']
+        loader = {'version': build_id, 'face_id': face_id, **artifact(face, 'chem-loader')}
     else:
-        raise ValueError('Publish Chem before publishing modules for a new target')
+        loader = old_target['loader']
     target = {'model': model, 'firmware': profile['firmware_version'],
               'target': config['target'], 'firmware_sha256': profile['firmware_sha256'],
               'device_ids': device_ids,

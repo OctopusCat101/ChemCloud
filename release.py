@@ -126,13 +126,19 @@ def main():
     parser.add_argument('--skip-build', action='store_true', help='Publish existing verified builds')
     parser.add_argument('--dry-run', action='store_true', help='Validate only; do not build, commit or push')
     parser.add_argument('--no-push', action='store_true', help='Commit the release locally without pushing')
-    from tools.publish import TARGETS
+    from tools.publish import NFC_3133, TARGETS, target_profile
     parser.add_argument('--target', dest='targets', action='append', choices=TARGETS,
                         help='Exact firmware target; repeat to publish multiple targets (default: Chem build.toml)')
     args = parser.parse_args()
     selected = available if not args.projects or args.projects == ['all'] else list(dict.fromkeys(args.projects))
     if any(name not in available for name in selected):
         parser.error('Unknown or non-cloud project; choose ' + ', '.join(available) + ' or all')
+    if NFC_3133 in (args.targets or []):
+        target_profile(NFC_3133)
+        if 'music' in selected:
+            parser.error('NoirMusic does not provide a 3.1.33 build')
+        if not (args.skip_build or args.dry_run):
+            parser.error('3.1.33 requires verified production artifacts; use --skip-build')
     repository, music = ROOT, items['music']['path']
     if args.dry_run:
         with tempfile.TemporaryDirectory(prefix='chem-release-') as folder:

@@ -79,10 +79,63 @@ class ReleaseTests(unittest.TestCase):
             manifest.write_text(json.dumps(report))
             self.assertEqual(publisher.build_output(root, 'nfc', '.chem'), artifact)
             for invalid in [dict(report, target='band9'), dict(report, sha256='0' * 64),
-                            dict(report, output=str(root / 'private.chem'))]:
+                            dict(report, output=str(root / 'private.chem')),
+                            dict(report, experimental=True)]:
                 manifest.write_text(json.dumps(invalid))
                 with self.assertRaises(ValueError):
                     publisher.build_output(root, 'nfc', '.chem')
+
+    def test_nfc3133_blocked_before_build_or_publication(self):
+        from tools import publish as actual_publisher
+        with patch.object(sys, 'argv', ['release.py', 'chem', 'magic', '--skip-build',
+                                        '--target', publisher.NFC_3133]), \
+             patch.object(actual_publisher, 'target_profile', side_effect=ValueError('not approved')), \
+             patch.object(release, 'network_git') as network, \
+             patch.object(release, 'sync_files') as sync:
+            with self.assertRaisesRegex(ValueError, 'not approved'):
+                release.main()
+        network.assert_not_called()
+        sync.assert_not_called()
+
+    def test_nfc3133_rejects_incomplete_platform(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            pack = root / 'targets' / publisher.NFC_3133
+            (pack / 'generated').mkdir(parents=True)
+            (pack / 'target.toml').write_text(f'target_id="{publisher.NFC_3133}"\nloader="unproven-blocked"\n')
+            (pack / 'generated/chem_target_config.h').write_text('#define CHEM_SUP_PLATFORM_COMPLETE 0\n')
+            with patch.object(publisher, 'ROOT', root):
+                with self.assertRaisesRegex(ValueError, 'no production-approved'):
+                    publisher.target_profile(publisher.NFC_3133)
+
+    def test_nfc3133_face_uses_verified_artifact_metadata(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target_id = publisher.NFC_3133
+            (root / 'out' / target_id).mkdir(parents=True)
+            (root / 'dist').mkdir()
+            face = root / 'dist/installer.face'
+            face.write_bytes(b'fixture only')
+            manifest = root / 'out' / target_id / 'build-manifest.json'
+            profile = {'firmware_sha256': 'a' * 64}
+            report = dict(target=target_id, product='chem', experimental=False,
+                          output=str(face), output_sha256=hashlib.sha256(face.read_bytes()).hexdigest(),
+                          firmware_sha256=profile['firmware_sha256'], build_id=0x26113301,
+                          watchface_id='913211318')
+            with patch.object(publisher, 'ROOT', root):
+                manifest.write_text(json.dumps(report))
+                self.assertEqual(publisher.release_face(target_id, profile),
+                                 (face, report['build_id'], report['watchface_id']))
+                for changed in ({'firmware_sha256': 'b' * 64}, {'experimental': True},
+                                {'build_id': 0}, {'watchface_id': 'missing'}, {'target': 'other'}):
+                    manifest.write_text(json.dumps(dict(report, **changed)))
+                    with self.assertRaises(ValueError):
+                        publisher.release_face(target_id, profile)
+                del report['experimental']
+                manifest.write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, 'lacks a production classification'):
+                    publisher.release_face(target_id, profile)
 
     def test_multi_target_failure_does_not_copy_partial_release(self):
         from tools import publish as actual_publisher

@@ -81,3 +81,13 @@ python D:/ChemCloud/release.py chem magic --skip-build --target xiaomi-band-9-3.
 ```
 
 去掉 `--skip-build` 会为每个目标构建并检查选中的项目。未提供 `--target` 时仍只处理 Chem/build.toml 默认目标。NFC 不复用默认 Band9 的 `.magic` 示例，付费资源始终排除；未选择的其他模块保留云端版本。
+
+手环 10 NFC 3.1.33 只接收通过目标平台校验的正式产物。Chem 的构建清单应记录精确固件摘要、随安装器构建确定的 `build_id` 和 `watchface_id`，不能从其他固件或源码默认值推断。Magic 的实验包不能进入正式清单；NoirMusic 目前不参与 3.1.33 发布。
+
+在正式的 Chem 和 Magic 产物都齐备后，先执行预检：
+
+```powershell
+python release.py chem magic --skip-build --target xiaomi-band-10-nfc-3.1.33 --dry-run
+```
+
+通过后去掉 `--dry-run`，脚本会将安装器、模块及对应清单一起提交并推送。若平台或产物未通过校验，不改动正式索引。
