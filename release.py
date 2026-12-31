@@ -138,7 +138,7 @@ def main():
         if 'music' in selected:
             parser.error('NoirMusic does not provide a 3.1.33 build')
         if not (args.skip_build or args.dry_run):
-            parser.error('3.1.33 requires verified production artifacts; use --skip-build')
+            parser.error('3.1.33 requires verified prebuilt artifacts; use --skip-build')
     repository, music = ROOT, items['music']['path']
     if args.dry_run:
         with tempfile.TemporaryDirectory(prefix='chem-release-') as folder:

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "target": "xiaomi-band-10-nfc-3.1.33",
+  "firmware_sha256": "f8d5e314c6297e43d24078c5dc1f3b7205612d9a49f8d29d2ec45a2f959b9df7",
+  "status": "maintainer-device-tested",
+  "confirmation": "Maintainer confirmed both delivered artifacts were tested on Xiaomi Band 10 NFC firmware 3.1.33 without issues and explicitly authorized publication.",
+  "scope": "Exact artifact bytes only; does not approve withheld firmware symbols, expand capabilities, or change production platform status.",
+  "artifacts": {
+    "chem": {
+      "sha256": "e5df0f64e6df58cf62ee5c1e066c39e852144a23ea48d4cd3fd5016ef4027b3e",
+      "build_id": 638661377,
+      "watchface_id": "913210261"
+    },
+    "magic": {
+      "sha256": "ab93d117d57058ef86adde94feb733d5c3289f27051d3af39dd62abedb69fe76",
+      "id": "com.chem.magic",
+      "version": 63,
+      "version_name": "0.2.55"
+    }
+  }
+}

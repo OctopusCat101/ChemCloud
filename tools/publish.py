@@ -12,6 +12,7 @@ import zipfile
 from tools.projects import projects
 
 ROOT = projects()['chem']['path']
+DEVICE_RELEASES = Path(__file__).resolve().parents[1] / 'releases'
 
 NFC_3133 = 'xiaomi-band-10-nfc-3.1.33'
 TARGETS = {
@@ -23,17 +24,47 @@ TARGETS = {
 }
 
 
+def device_release(target):
+    if target != NFC_3133:
+        return None
+    path = DEVICE_RELEASES / (target + '.json')
+    if not path.is_file():
+        return None
+    record = json.loads(path.read_text(encoding='utf-8'))
+    if (record.get('schema') != 1 or record.get('target') != target or
+            record.get('status') != 'maintainer-device-tested' or
+            not isinstance(record.get('confirmation'), str) or not record['confirmation'].strip() or
+            not re.fullmatch(r'[0-9a-f]{64}', record.get('firmware_sha256', '')) or
+            not isinstance(record.get('artifacts'), dict) or
+            set(record['artifacts']) != {'chem', 'magic'}):
+        raise ValueError('Invalid exact-artifact device release record')
+    for item in record['artifacts'].values():
+        if not isinstance(item, dict) or not re.fullmatch(r'[0-9a-f]{64}', item.get('sha256', '')):
+            raise ValueError('Device release must bind both tested artifact hashes')
+    return record
+
+
+def device_artifact(target, suffix, digest):
+    record = device_release(target)
+    name = {'.face': 'chem', '.chem': 'magic'}.get(suffix)
+    if record and name and record['artifacts'][name]['sha256'] == digest:
+        return record['artifacts'][name]
+    return None
+
+
 def verified_output(project, target, suffix):
     report = json.loads((project / 'out' / target / 'build-manifest.json').read_text(encoding='utf-8'))
     if not isinstance(report, dict) or not isinstance(report.get('output'), str):
         raise ValueError('Invalid build manifest')
-    if report.get('experimental', target == NFC_3133) is not False:
-        raise ValueError(f'Build is experimental or lacks a production classification: {target}')
     source = Path(report['output']).resolve()
     if report.get('target') != target or source.parent != (project / 'dist').resolve() or source.suffix != suffix:
         raise ValueError('Build output does not match project and target')
-    if hashlib.sha256(source.read_bytes()).hexdigest() != report.get('output_sha256', report.get('sha256')):
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    if digest != report.get('output_sha256', report.get('sha256')):
         raise ValueError('Artifact does not match its successful build manifest')
+    if report.get('experimental', target == NFC_3133) is not False:
+        if device_artifact(target, suffix, digest) is None:
+            raise ValueError(f'Build is experimental or lacks a production classification: {target}')
     return source, report
 
 
@@ -50,18 +81,27 @@ def target_profile(target_id):
         config = (pack / 'generated/chem_target_config.h').read_text(encoding='utf-8')
         if (profile.get('loader', 'unproven-blocked') == 'unproven-blocked' or
                 not re.search(r'^#define CHEM_SUP_PLATFORM_COMPLETE 1$', config, re.M)):
-            raise ValueError(f'{target_id}: no production-approved Chem installer target; catalog unchanged')
+            record = device_release(target_id)
+            if record is None or record['firmware_sha256'] != profile.get('firmware_sha256'):
+                raise ValueError(f'{target_id}: no production-approved Chem installer target or matching device release; catalog unchanged')
     return profile
 
 
 def release_face(target_id, profile):
     face, report = verified_output(ROOT, target_id, '.face')
     version, face_id = report.get('build_id'), report.get('watchface_id')
-    if (report.get('product') != 'chem' or report.get('experimental') is not False or
+    if (report.get('product') != 'chem' or
             report.get('firmware_sha256') != profile['firmware_sha256'] or
             type(version) is not int or not 0 < version <= 0xffffffff or
             not isinstance(face_id, str) or not re.fullmatch(r'[0-9]{9}', face_id)):
         raise ValueError(f'{target_id}: the production FACE manifest does not match the target')
+    tested = device_artifact(target_id, '.face', hashlib.sha256(face.read_bytes()).hexdigest())
+    if tested is not None:
+        raw = face.read_bytes()
+        if (tested.get('build_id') != version or tested.get('watchface_id') != face_id or
+                len(raw) < 0x190 or raw[:4] != b'\x5a\xa5\x34\x12' or
+                raw[40:50] != face_id.encode('ascii') + b'\0'):
+            raise ValueError('Tested Chem installer identity does not match the release record')
     return face, version, face_id
 
 def merge_target(catalog, target):
@@ -150,6 +190,10 @@ def publish(repository, music, magic=None, selected=('chem', 'music', 'magic'), 
                     raise ValueError(directory + ' resource does not match manifest')
         if manifest['target'] != config['target'] or manifest['firmware_sha256'] != profile['firmware_sha256']:
             raise ValueError(directory + ' does not match target firmware')
+        tested = device_artifact(config['target'], '.chem', hashlib.sha256(source.read_bytes()).hexdigest())
+        if tested is not None and any(tested.get(key) != manifest[key]
+                                      for key in ('id', 'version', 'version_name')):
+            raise ValueError('Tested module identity does not match the release record')
         result = {key: manifest[key] for key in ('id', 'name', 'version', 'version_name')}
         if settings.get('cloud', {}).get('description'):
             result['description'] = settings['cloud']['description']
@@ -191,6 +235,13 @@ def publish(repository, music, magic=None, selected=('chem', 'music', 'magic'), 
               'device_ids': device_ids,
               'loader': loader,
               'modules': modules}
+    record = device_release(config['target'])
+    if record is not None:
+        if (loader['sha256'] != record['artifacts']['chem']['sha256'] or
+                any(item['sha256'] != record['artifacts']['magic']['sha256'] for item in modules)):
+            raise ValueError('Device release only permits the exact tested installer and module')
+        target['validation'] = {'status': record['status'],
+                                'record': 'releases/' + config['target'] + '.json'}
     catalog_path = repository / 'index.json'
     catalog = merge_target(previous, target)
     for source, relative in copies:

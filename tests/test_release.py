@@ -19,6 +19,85 @@ spec.loader.exec_module(publisher)
 
 
 class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patcher = patch.object(publisher, 'DEVICE_RELEASES', Path(directory.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_device_release_only_accepts_exact_confirmed_bytes(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = publisher.NFC_3133
+            (root / 'out' / target).mkdir(parents=True)
+            (root / 'dist').mkdir()
+            face = root / 'dist/tested.face'
+            raw = bytearray(0x190)
+            raw[:4] = b'\x5a\xa5\x34\x12'
+            raw[40:50] = b'913210261\0'
+            face.write_bytes(raw)
+            digest = hashlib.sha256(raw).hexdigest()
+            report = dict(target=target, product='chem', experimental=True,
+                          output=str(face), output_sha256=digest,
+                          firmware_sha256='a' * 64, build_id=0x26113301,
+                          watchface_id='913210261')
+            manifest = root / 'out' / target / 'build-manifest.json'
+            manifest.write_text(json.dumps(report))
+            profile = {'firmware_sha256': 'a' * 64}
+            record = dict(schema=1, target=target, status='maintainer-device-tested',
+                          confirmation='Maintainer confirmed both artifacts on the exact firmware.',
+                          firmware_sha256='a' * 64,
+                          artifacts={'chem': dict(sha256=digest, build_id=0x26113301,
+                                                  watchface_id='913210261'),
+                                     'magic': dict(sha256='b' * 64, id='com.chem.magic',
+                                                   version=63, version_name='0.2.55')})
+            with patch.object(publisher, 'ROOT', root):
+                with self.assertRaisesRegex(ValueError, 'experimental'):
+                    publisher.release_face(target, profile)
+                (publisher.DEVICE_RELEASES / (target + '.json')).write_text(json.dumps(record))
+                self.assertEqual(publisher.release_face(target, profile),
+                                 (face, 0x26113301, '913210261'))
+                manifest.write_text(json.dumps(dict(report, build_id=0x26113302)))
+                with self.assertRaisesRegex(ValueError, 'identity'):
+                    publisher.release_face(target, profile)
+                face.write_bytes(bytes(raw) + b'new build')
+                manifest.write_text(json.dumps(dict(report, output_sha256=hashlib.sha256(face.read_bytes()).hexdigest())))
+                with self.assertRaisesRegex(ValueError, 'experimental'):
+                    publisher.release_face(target, profile)
+
+    def test_device_release_does_not_approve_a_different_firmware(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = publisher.NFC_3133
+            pack = root / 'targets' / target
+            (pack / 'generated').mkdir(parents=True)
+            (pack / 'target.toml').write_text(
+                f'target_id="{target}"\nloader="unproven-blocked"\nfirmware_sha256="' + 'a' * 64 + '"\n')
+            config = pack / 'generated/chem_target_config.h'
+            config.write_text('#define CHEM_SUP_PLATFORM_COMPLETE 0\n')
+            record = dict(schema=1, target=target, status='maintainer-device-tested',
+                          confirmation='Confirmed on device', firmware_sha256='b' * 64,
+                          artifacts={'chem': {'sha256': 'c' * 64}, 'magic': {'sha256': 'd' * 64}})
+            approval = publisher.DEVICE_RELEASES / (target + '.json')
+            approval.write_text(json.dumps(record))
+            with patch.object(publisher, 'ROOT', root):
+                with self.assertRaisesRegex(ValueError, 'no production-approved'):
+                    publisher.target_profile(target)
+                record['firmware_sha256'] = 'a' * 64
+                approval.write_text(json.dumps(record))
+                self.assertEqual(publisher.target_profile(target)['loader'], 'unproven-blocked')
+            self.assertEqual(config.read_text(), '#define CHEM_SUP_PLATFORM_COMPLETE 0\n')
+
+    def test_device_release_requires_both_artifact_hashes(self):
+        target = publisher.NFC_3133
+        record = dict(schema=1, target=target, status='maintainer-device-tested',
+                      confirmation='Confirmed', firmware_sha256='a' * 64, artifacts={'chem': {'sha256': 'b' * 64}})
+        (publisher.DEVICE_RELEASES / (target + '.json')).write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, 'Invalid exact-artifact'):
+            publisher.device_release(target)
+
     def test_shared_firmware_hardware_ids_survive_publication(self):
         target_id = 'xiaomi-band-10-nfc-3.1.28'
         catalog = json.loads((ROOT / 'index.json').read_text(encoding='utf-8'))

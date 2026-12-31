@@ -1,6 +1,6 @@
 # Chem Cloud
 
-Chem 安装器、原生模块及资源包的发布仓库。支持 **小米手环 9 / 固件 3.1.35** 与 **小米手环 10 NFC / 固件 3.1.28**，安装时请选择对应固件。
+Chem 安装器、原生模块及资源包的发布仓库。支持 **小米手环 9 / 固件 3.1.35** 与 **小米手环 10 NFC / 固件 3.1.28、3.1.33**，安装时请选择对应固件。
 
 当前发布：xiaomi-band-9 / 3.1.35：Chem `0x26112801`、安装器 ID `913211317`、NoirMusic `0.4.68 / code100`、Magic `0.2.43 / code51`；xiaomi-band-10-nfc / 3.1.28：Chem `0x26112801`、安装器 ID `913211317`、Magic `0.2.43 / code51`，ABI 2.0。客户端插件单独分发。
 
@@ -14,11 +14,13 @@ Chem 安装器、原生模块及资源包的发布仓库。支持 **小米手环
 | NoirMusic | 蓝牙音乐管理与播放 | [模块](xiaomi-band-9/3.1.35/NoirMusic/NoirMusic-Band9-3.1.35.chem) |
 | Magic | 图标、字体、日历与背景资源包管理 | [模块与资源包说明](xiaomi-band-9/3.1.35/Magic/README.md) |
 
-Magic 0.2.16 使用配套 Chem 构建 `0x26111504`，NFC 通信和首次导入目录修复需要同时更新 Chem。本版修复 NFC 页面跳转与返回接口。手环端点击资源包进入详情，保留紫色开关与确认删除；已导入资源包可离线使用。背景模糊独立管理，可按四个区域分别控制。
+手环端点击资源包进入详情，保留紫色开关与确认删除；已导入资源包可离线使用。支持同时启用多个资源包并调整优先级。背景模糊独立管理，可按四个区域分别控制。
 
 更新 Chem 后请重启手环，再打开新版安装器并点击「启动」。更新 Magic 后同样需要重启并启动 Chem，以释放旧回调并保留已有资源包。手环 9 的新版安装器会清理旧自启动文件，保留模块和配置。
 
-Chem `0x26112201` 已通过两款表盘打包、ELF 校验、原生交付及安装相关回归。手环 10 NFC 的系统设置入口仍待实机验证。此前的 Magic 导入反馈对应原配套版本。
+手环 10 NFC 3.1.33：维护者已确认本次 Chem 与 Magic 0.2.55 配套产物真机测试正常，详见[精确产物验证记录](releases/xiaomi-band-10-nfc-3.1.33.json)。此结论只覆盖记录中的文件，不表示所有受限平台接口已获生产批准。
+
+手环 10 NFC 3.1.33：[Chem 安装器](xiaomi-band-10-nfc/3.1.33/chem-loader/Chem-Band10NFC-3.1.33-Experimental.face) · [Magic 模块](xiaomi-band-10-nfc/3.1.33/Magic/Magic-Band10NFC-3.1.33-Experimental.chem)。文件名保留测试构建标识，发布的是维护者测试过的原始文件。
 
 手环 10 NFC： [Chem 安装器](xiaomi-band-10-nfc/3.1.28/chem-loader/Chem-Band10NFC-3.1.28.face) · [Magic 模块](xiaomi-band-10-nfc/3.1.28/Magic/Magic-Band10NFC-3.1.28.chem)。不将手环 9 资源示例自动发布为 NFC 资源。NoirMusic 保留原发布版本，本轮未发布 NFC 音乐模块。
 
